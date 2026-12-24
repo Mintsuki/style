@@ -16,14 +16,11 @@ register("tool.parse", "Preamble",
 
 
 class Options:
-    def __init__(self, semantic=True, build=True, rules=None, jobs=None, lines=None):
+    def __init__(self, semantic=True, build=True, rules=None, jobs=None):
         self.semantic = semantic
         self.build = build
         self.rules = rules
         self.jobs = jobs or os.cpu_count() or 1
-        # The lines to report findings on, by their files' relative paths, or
-        # None for all of them.
-        self.lines = lines
 
 
 class Result:
@@ -78,10 +75,6 @@ def lint(config, paths=None, options=None, texts=None):
     if options.rules:
         findings = [f for f in findings if any(rule_matches(p, f.rule) for p in options.rules)]
     kept, suppressed = apply_exceptions(config, findings, project, options, whole)
-    if options.lines is not None:
-        # What the configuration's own findings tell of is no one line's.
-        kept = [f for f in kept if f.rule.startswith("config.")
-                or f.line in options.lines.get(f.display, ())]
     kept.sort(key=Finding.sort_key)
     return Result(kept, suppressed, contexts, project.notes)
 

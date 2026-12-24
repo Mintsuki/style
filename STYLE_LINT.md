@@ -25,13 +25,16 @@ for each finding, as `file:line:column: [rule] message`, and exits with 1
 where there are findings, 0 where there are none, and 2 for a problem with
 the configuration.
 
-`--changed-since` takes a Git revision, and checks only the files that the
-work tree changes since it, reporting only what is on the lines that it adds or
-changes, and what the configuration's own findings tell of the exceptions for
-those files. It is for code older than the rules, whose changes are to follow
-them, as in a CI job that runs it from the commit a change starts at. A finding
-that a change causes on a line it leaves alone, such as an include it leaves
-unused, goes unreported.
+`--changed-since` takes a Git revision, and reports only what the work tree
+brings since it: every finding on the lines that it adds or changes, and
+elsewhere those that a run over the revision does not make, such as an include
+that a change leaves unused, or a prototype whose definition it changes in
+another file. It is for code older than the rules, whose changes are to follow
+them, as in a CI job that runs it from the commit a change starts at. The two
+runs go side by side, the second over a scratch copy of the revision, with the
+same configuration, beside what Git does not track in the work tree, such as
+fetched headers. A finding whose line has only moved is no new one, nor is that
+of a renamed file.
 
 `--no-build` skips the checks that run the compilers and assemblers, and
 `--no-semantic` those that need libclang. `--json` prints the findings as

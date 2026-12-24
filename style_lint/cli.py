@@ -5,7 +5,7 @@ import json
 import os
 import sys
 
-from .changes import ChangesError, changed_lines
+from . import changes
 from .config import Config, ConfigError
 from .findings import RULES
 from .runner import Options, lint
@@ -21,8 +21,8 @@ def main(argv=None):
     parser.add_argument("--rule", action="append", dest="rules",
                         help="only report the rules matching this pattern (repeatable)")
     parser.add_argument("--changed-since", metavar="REVISION",
-                        help="only check the files changed since a Git revision, and only report "
-                        "what is on the lines that changed")
+                        help="only report what is on the lines changed since a Git revision, and "
+                        "what a run over that revision does not find")
     parser.add_argument("--json", action="store_true", help="print the findings as JSON")
     parser.add_argument("--no-build", action="store_true",
                         help="skip the checks that run the compilers and assemblers")
@@ -60,17 +60,17 @@ def main(argv=None):
             if not os.path.isfile(p):
                 print(f"style_lint: {p}: no such file", file=sys.stderr)
                 return 2
-    lines = None
-    if args.changed_since is not None:
+    options = Options(semantic=not args.no_semantic, build=not args.no_build, rules=args.rules,
+                      jobs=args.jobs)
+    if args.changed_since is None:
+        result = lint(config, paths, options)
+    else:
         try:
-            lines = changed_lines(config.root, args.changed_since)
-        except ChangesError as e:
+            result = changes.lint_changes(config, changes.read(config.root, args.changed_since),
+                                          paths, options)
+        except changes.ChangesError as e:
             print(f"style_lint: {e}", file=sys.stderr)
             return 2
-        paths = [p for p in paths or config.files() if config.rel(p) in lines]
-    options = Options(semantic=not args.no_semantic, build=not args.no_build, rules=args.rules,
-                      jobs=args.jobs, lines=lines)
-    result = lint(config, paths, options)
     if args.json:
         json.dump([f.as_dict() for f in result.findings], sys.stdout, indent=2)
         print()
