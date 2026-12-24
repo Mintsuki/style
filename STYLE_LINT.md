@@ -35,7 +35,8 @@ unused, goes unreported.
 
 `--no-build` skips the checks that run the compilers and assemblers, and
 `--no-semantic` those that need libclang. `--json` prints the findings as
-JSON, and `--jobs` sets how many compilers run at once.
+JSON, and `--jobs` sets how many compilers and passes of libclang run at once,
+by default as many as there are processors.
 
 It needs Python 3.13 or later, the Python bindings of libclang, GCC, Clang,
 for the size suffixes of x86 instructions, `llvm-mc`, and, for

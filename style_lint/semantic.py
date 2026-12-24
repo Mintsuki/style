@@ -7,9 +7,11 @@ headers that declare what the file uses.
 """
 
 import ctypes
+import multiprocessing
 import os
 import re
 import subprocess
+import sys
 
 from .config import standard_year
 
@@ -53,7 +55,6 @@ class FileSemantic:
         self.header_typedefs = set()
         self.noreturn = set()
         self.pending = []
-        self.diagnostics = []
         # The names in the file that nothing declares, as clang reports them:
         # (line, column, name), the column 1-based.
         self.undeclared = []
@@ -151,31 +152,58 @@ def _min_standard(ctx):
     return best
 
 
-def analyse(project, contexts, texts=None):
+def analyse(project, contexts, jobs=1):
+    """Give each file what Clang tells of it, from as many processes as there
+    are jobs, as the files need nothing of each other here."""
     if ci is None:
         return
     _setup_ctypes()
-    index = ci.Index.create()
     _ROOT[0] = project.config.root
-    for ctx in contexts:
-        runs = []
-        for run in project.config.semantic_runs:
-            try:
-                tu = index.parse(ctx.path, args=parse_args(ctx, run),
-                                 options=ci.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD)
-            except ci.TranslationUnitLoadError:
-                continue
-            sem = FileSemantic()
-            try:
-                _collect(ctx, tu, sem)
-                probes = _unexpanded_macros(ctx, tu)
-            finally:
-                del tu
-            if probes:
-                _probe(index, ctx, sem, probes, run)
-            runs.append(sem)
-        if runs:
-            ctx.semantic = _merged(runs)
+    jobs = min(jobs, len(contexts))
+    if jobs <= 1:
+        for ctx in contexts:
+            ctx.semantic = _analyse_file(ctx)
+        return
+    # The processes are forks, which have the contexts already, and what
+    # resource_dir() finds, once.
+    resource_dir()
+    _WORK[:] = contexts
+    # What is on standard output's buffer would be written by each of them.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    with multiprocessing.get_context("fork").Pool(jobs) as pool:
+        for ctx, sem in zip(contexts, pool.imap(_analyse_nth, range(len(contexts)))):
+            ctx.semantic = sem
+    _WORK.clear()
+
+
+# The contexts that the processes of analyse() work on.
+_WORK = []
+
+
+def _analyse_nth(k):
+    return _analyse_file(_WORK[k])
+
+
+def _analyse_file(ctx):
+    index = ci.Index.create()
+    runs = []
+    for run in ctx.config.semantic_runs:
+        try:
+            tu = index.parse(ctx.path, args=parse_args(ctx, run),
+                             options=ci.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD)
+        except ci.TranslationUnitLoadError:
+            continue
+        sem = FileSemantic()
+        try:
+            _collect(ctx, tu, sem)
+            probes = _unexpanded_macros(ctx, tu)
+        finally:
+            del tu
+        if probes:
+            _probe(index, ctx, sem, probes, run)
+        runs.append(sem)
+    return _merged(runs) if runs else None
 
 
 # Findings that tell of something a file lacks a use for, which hold only
@@ -198,7 +226,6 @@ def _merged(runs):
         for word, names in sem.macro_words.items():
             out.macro_words.setdefault(word, set()).update(names)
         out.undeclared += [u for u in sem.undeclared if u not in out.undeclared]
-        out.diagnostics += sem.diagnostics
     pending = []
     for sem in runs:
         for item in sem.pending:
@@ -326,9 +353,6 @@ def _undeclared(tu, path):
 
 def _collect(ctx, tu, sem):
     path = ctx.path
-    for d in tu.diagnostics:
-        if d.severity >= ci.Diagnostic.Error:
-            sem.diagnostics.append(d)
     sem.undeclared = _undeclared(tu, path)
     sem.skipped = _skipped(tu, path)
     sem.includes = {_abs(inc.include.name) for inc in tu.get_includes()

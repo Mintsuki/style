@@ -61,7 +61,7 @@ def lint(config, paths=None, options=None, texts=None):
     if options.semantic:
         from . import semantic
 
-        semantic.analyse(project, [c for c in contexts if c.is_c], texts)
+        semantic.analyse(project, [c for c in contexts if c.is_c], options.jobs)
     for ctx in contexts:
         ctx.parse()
     for ctx in contexts:
