@@ -34,7 +34,9 @@ them, as in a CI job that runs it from the commit a change starts at. The two
 runs go side by side, the second over a scratch copy of the revision, with the
 same configuration, beside what Git does not track in the work tree, such as
 fetched headers. A finding whose line has only moved is no new one, nor is that
-of a renamed file.
+of a renamed file. Left out as well is what a revert brings, that is, what a
+run over a commit that `git revert` made finds, and one over its parent does
+not, as a revert stays as Git makes it (see `GIT_STYLE.md`).
 
 `--no-build` skips the checks that run the compilers and assemblers, and
 `--no-semantic` those that need libclang. `--json` prints the findings as

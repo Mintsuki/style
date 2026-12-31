@@ -170,6 +170,32 @@ class ChangedSince(unittest.TestCase):
         self.write("src/f.c", uses + "\nvoid *h(void) {\n    return NULL;\n}\n")
         self.assertEqual(self.lint(rules=rules, semantic=True)[:2], (1, ["src/f.c:10"]))
 
+    def test_what_a_revert_brings(self):
+        rules = ["layout.tab", "layout.function-gap"]
+        functions = "void f(void) {\n}\nvoid g(void) {\n}\n"
+        self.write("src/f.c", functions)
+        self.commit()
+        # The revert brings a finding back on a line that it changes, and one
+        # on a line that it leaves alone.
+        self.write("src/old.c", "int a;\nint b;\nint c;\n")
+        self.write("src/f.c", functions.replace("}\nvoid", "}\n\nvoid"))
+        self.commit()
+        self.git("revert", "--no-edit", "HEAD")
+        self.assertEqual(self.lint(rules=rules, rev="HEAD~1")[:2], (0, []))
+        path = os.path.join(self.root, "src/old.c")
+        self.assertEqual(self.lint(path, rules=rules, rev="HEAD~1")[:2], (0, []))
+        # What comes on top of it is no part of it.
+        self.write("src/old.c", "int a;\n\tint b;\nint c;\n\tint b;\n")
+        self.commit()
+        self.assertEqual(self.lint(rules=rules, rev="HEAD~2")[:2], (1, ["src/old.c:4"]))
+
+    def test_a_commit_that_does_what_a_revert_would(self):
+        self.write("src/old.c", "int a;\nint b;\nint c;\n")
+        self.commit()
+        self.write("src/old.c", "int a;\n\tint b;\nint c;\n")
+        self.commit()
+        self.assertEqual(self.lint(rev="HEAD~1")[:2], (1, ["src/old.c:2"]))
+
     def test_renamed_file(self):
         self.git("mv", "src/old.c", "src/young.c")
         self.assertEqual(self.lint()[:2], (0, []))
